@@ -13,6 +13,14 @@ from pathlib import Path
 
 from .config import settings
 
+# Únicas labels que o bot aplica no Chatwoot (as do prompt + a do fallback).
+# Qualquer outra que o modelo devolver é descartada em main._handoff.
+LABELS_PERMITIDAS = frozenset({
+    "abrir-cnpj", "transferencia", "cliente-ativo", "duvida-imposto",
+    "nota-fiscal", "cobranca", "reclamacao", "pediu-humano", "fora-do-escopo",
+    "triagem-falhou",
+})
+
 log = logging.getLogger("triage-bot")
 
 # timeout curto: se a API estiver lenta, melhor cair no fallback (handoff p/
@@ -173,9 +181,9 @@ DEPARTAMENTOS: {DEPARTMENTS}
 PRIORIDADE: "urgent" (prazo, multa, notificação), "high" (irritação, ou
 cliente impedido de trabalhar), "medium" (padrão), "low" (sem pressa).
 
-LABELS: curtas, minúsculas, sem espaço. Prefira: abrir-cnpj, transferencia,
-cliente-ativo, duvida-imposto, nota-fiscal, cobranca, reclamacao,
-pediu-humano, fora-do-escopo.
+LABELS: use apenas estas: abrir-cnpj, transferencia, cliente-ativo,
+duvida-imposto, nota-fiscal, cobranca, reclamacao, pediu-humano,
+fora-do-escopo.
 
 FORMATO DA RESPOSTA
 Responda SEMPRE e SOMENTE com um objeto JSON válido (sem markdown, sem ```),

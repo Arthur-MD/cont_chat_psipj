@@ -14,6 +14,8 @@ from .config import settings
 
 
 class Chatwoot:
+    MAX_PAGINAS = 40  # teto da listagem paginada (25 conversas por página)
+
     def __init__(self) -> None:
         self.base = settings.chatwoot_base_url.rstrip("/")
         self.account_id = settings.chatwoot_account_id
@@ -117,12 +119,20 @@ class Chatwoot:
         params: dict = {"status": status}
         if inbox_id is not None:
             params["inbox_id"] = inbox_id
-        r = await self.admin_client.get(
-            f"{self.base}/api/v1/accounts/{self.account_id}/conversations",
-            params=params,
-        )
-        r.raise_for_status()
-        return r.json().get("data", {}).get("payload", [])
+        # A API pagina (25 por página): ler só a primeira deixava conversas
+        # de fora da devolução automática. Teto de páginas por segurança.
+        conversas: list[dict] = []
+        for pagina in range(1, self.MAX_PAGINAS + 1):
+            r = await self.admin_client.get(
+                f"{self.base}/api/v1/accounts/{self.account_id}/conversations",
+                params={**params, "page": pagina},
+            )
+            r.raise_for_status()
+            lote = r.json().get("data", {}).get("payload", [])
+            if not lote:
+                break
+            conversas.extend(lote)
+        return conversas
 
     async def aclose(self) -> None:
         await self.client.aclose()

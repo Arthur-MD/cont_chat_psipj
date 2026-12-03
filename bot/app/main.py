@@ -22,7 +22,7 @@ from fastapi import BackgroundTasks, FastAPI, Request, Response
 
 from .config import settings
 from .chatwoot import Chatwoot
-from .triage import triage, fallback_decision
+from .triage import LABELS_PERMITIDAS, fallback_decision, triage
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("triage-bot")
@@ -74,7 +74,11 @@ async def webhook(
 ) -> Response:
     # O Chatwoot não assina webhooks de Agent Bot; a autenticação real é o
     # token secreto embutido na outgoing_url (/webhook/<token>).
-    if settings.webhook_token and token != settings.webhook_token:
+    # Comparação em tempo constante: `!=` vaza, pelo tempo de resposta,
+    # quantos caracteres do palpite já estão certos.
+    if settings.webhook_token and not hmac.compare_digest(
+        (token or "").encode(), settings.webhook_token.encode()
+    ):
         return Response(status_code=401)
 
     raw = await request.body()
@@ -166,7 +170,10 @@ async def _handoff(display_id: int, decision: dict) -> None:
     # Cada etapa é best-effort: uma falha isolada (ex.: team_id errado no
     # TEAM_MAP) não pode impedir o status de virar 'open' — senão a conversa
     # fica presa com o bot DEPOIS de ele já ter prometido a transferência.
-    labels = decision.get("labels") or []
+    # Labels vêm do LLM, e o texto do cliente influencia o LLM: só entram as
+    # da lista fechada, para ninguém criar ou aplicar label arbitrária.
+    labels = [l for l in (decision.get("labels") or [])
+              if isinstance(l, str) and l in LABELS_PERMITIDAS]
     if labels:
         try:
             await cw.add_labels(display_id, labels)
