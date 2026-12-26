@@ -32,7 +32,8 @@ class SegredoObrigatorioTests(unittest.TestCase):
         self.assertIn("WEBHOOK_TOKEN vazio", saida.stderr)
 
     def test_url_com_segredo_nao_vai_para_o_log_de_acesso(self):
-        self.assertIn("--no-access-log", (BOT / "Dockerfile").read_text(encoding="utf-8"))
+        comando = [l for l in (BOT / "Dockerfile").read_text(encoding="utf-8").splitlines() if l.startswith("CMD")]
+        self.assertIn("--no-access-log", comando[-1])
 
 
 class WebhookTests(unittest.TestCase):
