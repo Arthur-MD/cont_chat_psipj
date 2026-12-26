@@ -21,7 +21,7 @@ from contextlib import asynccontextmanager
 from fastapi import BackgroundTasks, FastAPI, Request, Response
 
 from .config import settings
-from .chatwoot import Chatwoot
+from .chatwoot import MARCA_RESPOSTA, Chatwoot
 from .triage import LABELS_PERMITIDAS, fallback_decision, triage
 
 logging.basicConfig(level=logging.INFO)
@@ -34,6 +34,10 @@ cw = Chatwoot()
 # serviço roda num único processo; com múltiplos workers seria preciso um
 # lock externo (ex.: Redis).
 _conv_locks: dict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
+
+# Última mensagem respondida por conversa, neste processo. Cobre o intervalo
+# em que a resposta ainda não aparece no histórico do Chatwoot.
+_respondidas: dict[int, int] = {}
 
 
 @asynccontextmanager
@@ -109,6 +113,18 @@ async def webhook(
     return Response(status_code=200)
 
 
+def _ja_respondida(display_id: int, message_id: int, mensagens: list[dict]) -> bool:
+    """O Chatwoot reenvia o webhook quando não recebe o 200 a tempo.
+
+    Não basta haver resposta DEPOIS da mensagem: se o cliente escreve A e B em
+    seguida, a resposta de A chega depois de B, e B ficaria sem resposta. Por
+    isso cada resposta leva o id da mensagem que ela atende."""
+    return _respondidas.get(display_id) == message_id or any(
+        (m.get("content_attributes") or {}).get(MARCA_RESPOSTA) == message_id
+        for m in mensagens
+    )
+
+
 async def _process(display_id: int, message_id: int | None) -> None:
     async with _conv_locks[display_id]:
         try:
@@ -130,6 +146,15 @@ async def _process(display_id: int, message_id: int | None) -> None:
             # disparou este webhook, deixa só a última responder — quem manda
             # 3 mensagens seguidas recebe 1 resposta, não 3.
             if message_id is not None and incoming and incoming[-1].get("id") != message_id:
+                return
+
+            if message_id is None and incoming:
+                message_id = incoming[-1].get("id")
+            if message_id is not None and _ja_respondida(
+                display_id, message_id, full.get("messages", [])
+            ):
+                log.info("conv %s: mensagem %s já respondida; ignorando repetição",
+                         display_id, message_id)
                 return
 
             # Áudio/foto/anexo sem texto: o bot não entende mídia — avisa e
@@ -155,7 +180,10 @@ async def _process(display_id: int, message_id: int | None) -> None:
 
             reply = (decision.get("reply") or "").strip()
             if reply:
-                await cw.send_message(display_id, reply, private=False)
+                await cw.send_message(display_id, reply, private=False,
+                                      respondendo_a=message_id)
+                if message_id is not None:
+                    _respondidas[display_id] = message_id
 
             if decision.get("action") == "handoff":
                 await _handoff(display_id, decision)

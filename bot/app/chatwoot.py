@@ -13,6 +13,10 @@ import httpx
 from .config import settings
 
 
+# Chave em content_attributes da resposta do bot (invisível para o cliente).
+MARCA_RESPOSTA = "triagem_respondendo_a"
+
+
 class Chatwoot:
     MAX_PAGINAS = 40  # teto da listagem paginada (25 conversas por página)
 
@@ -67,12 +71,19 @@ class Chatwoot:
         return r.json().get("payload", [])
 
     async def send_message(
-        self, conversation_id: int, content: str, private: bool = False
+        self, conversation_id: int, content: str, private: bool = False,
+        respondendo_a: int | None = None,
     ) -> dict:
-        """private=True vira nota interna (só agentes veem); útil p/ o resumo."""
+        """private=True vira nota interna (só agentes veem); útil p/ o resumo.
+
+        `respondendo_a` grava na resposta o id da mensagem do cliente: é o que
+        permite reconhecer uma reentrega do webhook, até depois de reiniciar."""
+        corpo: dict = {"content": content, "message_type": "outgoing", "private": private}
+        if respondendo_a is not None:
+            corpo["content_attributes"] = {MARCA_RESPOSTA: respondendo_a}
         r = await self.client.post(
             self._conv_url(conversation_id, "/messages"),
-            json={"content": content, "message_type": "outgoing", "private": private},
+            json=corpo,
         )
         r.raise_for_status()
         return r.json()
