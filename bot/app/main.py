@@ -76,9 +76,7 @@ async def webhook(
     # token secreto embutido na outgoing_url (/webhook/<token>).
     # Comparação em tempo constante: `!=` vaza, pelo tempo de resposta,
     # quantos caracteres do palpite já estão certos.
-    if settings.webhook_token and not hmac.compare_digest(
-        (token or "").encode(), settings.webhook_token.encode()
-    ):
+    if not hmac.compare_digest((token or "").encode(), settings.webhook_token.encode()):
         return Response(status_code=401)
 
     raw = await request.body()

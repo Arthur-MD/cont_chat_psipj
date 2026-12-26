@@ -35,8 +35,9 @@ AgentBotInbox.create!(inbox: Inbox.find(<INBOX_ID>), agent_bot: bot)
 > **Autenticação do webhook**: o Chatwoot não assina os webhooks de Agent
 > Bot, então a proteção real é o token secreto embutido na própria URL.
 > Gere um com `openssl rand -hex 16`, coloque em `WEBHOOK_TOKEN` no `.env`
-> e use a mesma string na `outgoing_url` acima. Sem isso, qualquer pessoa
-> que descubra a URL consegue mandar webhooks falsos pro bot.
+> e use a mesma string na `outgoing_url` acima. Sem ele, o serviço não sobe.
+> A URL é secreta: o bot não registra as URLs recebidas (`--no-access-log`),
+> e nenhum proxy à frente dele deve registrar.
 
 A partir daqui, toda nova conversa nesse inbox nasce em `pending` e o Chatwoot
 dispara `message_created` para a sua `outgoing_url`.
@@ -68,8 +69,14 @@ ficam no `SYSTEM_PROMPT` de `app/triage.py`.
 
 ```bash
 pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
+uvicorn app.main:app --reload --port 8000 --no-access-log
 # exponha p/ o Chatwoot testar: ngrok http 8000
+```
+
+Testes (não chamam o Chatwoot nem a IA):
+
+```bash
+python -m unittest discover -s tests -t .
 ```
 
 ## 5. Deploy em produção (VPS)

@@ -1,9 +1,13 @@
 import json
+
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore",
+                                      # o erro de validação não pode imprimir os segredos do .env
+                                      hide_input_in_errors=True)
 
     chatwoot_base_url: str = "https://app.chatwoot.com"
     chatwoot_account_id: int = 1
@@ -12,7 +16,8 @@ class Settings(BaseSettings):
     # Token secreto embutido na outgoing_url do Agent Bot
     # (ex.: https://triagem.dominio/webhook/<token>). O Chatwoot não assina
     # webhooks de Agent Bot, então este é o mecanismo real de autenticação.
-    webhook_token: str = ""
+    # Obrigatório: sem ele o serviço não sobe.
+    webhook_token: str
 
     # Token de um usuário AGENTE (Perfil > Configurações de Perfil > Token de
     # acesso) — não é o token do Agent Bot, que não pode listar conversas nem
@@ -44,6 +49,14 @@ class Settings(BaseSettings):
 
     team_map: str = '{"geral": 1}'
     company_name: str = "Minha Empresa"
+
+    @field_validator("webhook_token")
+    @classmethod
+    def _exigir_webhook_token(cls, valor: str) -> str:
+        if not valor.strip():
+            raise ValueError("WEBHOOK_TOKEN vazio: gere com `openssl rand -hex 16` "
+                             "e use o mesmo valor na outgoing_url do Agent Bot")
+        return valor.strip()
 
     @property
     def teams(self) -> dict[str, int]:
